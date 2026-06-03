@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ミリリットル べんきょうアプリ</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+body {
+  font-family: 'BIZ UDPGothic', 'Hiragino Maru Gothic ProN', 'Meiryo', sans-serif;
+  background: linear-gradient(160deg, #dff3ff 0%, #ede7f6 100%);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 16px 32px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+h1 {
+  font-size: 22px;
+  color: #1a237e;
+  margin-bottom: 12px;
+  text-align: center;
+  line-height: 1.3;
+}
+
+/* ---- Level buttons ---- */
+.level-selector { display: flex; gap: 10px; margin-bottom: 12px; }
+
+.level-btn {
+  padding: 9px 20px;
+  border: 3px solid #3949ab;
+  border-radius: 28px;
+  background: white;
+  color: #3949ab;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.level-btn.active { background: #3949ab; color: white; }
+
+/* ---- Instruction ---- */
+.instruction-box {
+  background: white;
+  border-radius: 18px;
+  padding: 12px 18px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.12);
+  max-width: 380px;
+  width: 100%;
+}
+.instruction-text { font-size: 22px; color: #212121; line-height: 1.5; flex: 1; }
+.instruction-text strong { color: #e53935; font-size: 28px; }
+
+.speak-btn {
+  width: 48px; height: 48px;
+  border-radius: 50%; border: none;
+  background: #e3f2fd; font-size: 22px;
+  cursor: pointer; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.speak-btn:active { background: #bbdefb; }
+
+/* ---- ML counter (level 1 only) ---- */
+.ml-counter {
+  font-size: 24px; font-weight: bold;
+  color: #1565c0; margin-bottom: 8px;
+  min-height: 32px; text-align: center;
+}
+
+/* ---- Cup area ---- */
+.cup-area { display: flex; align-items: flex-end; margin-bottom: 16px; }
+
+/* Scale (left side) */
+.scale-wrap {
+  position: relative;
+  width: 72px;
+  /* height set dynamically by JS */
+}
+
+/* Major scale item (labeled) */
+.scale-item {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: center;
+  transform: translateY(50%);
+}
+.scale-label { font-size: 14px; color: #546e7a; text-align: right; width: 48px; line-height: 1; }
+.scale-tick  { width: 14px; height: 2px; background: #546e7a; flex-shrink: 0; }
+
+.scale-item.major .scale-label { font-size: 15px; font-weight: bold; color: #263238; }
+.scale-item.major .scale-tick  { width: 18px; height: 3px; background: #263238; }
+
+/* Minor scale item (tick only, no label) */
+.scale-item.minor { justify-content: flex-end; }
+.scale-item.minor .scale-tick-m { width: 9px; height: 1px; background: #90a4ae; flex-shrink: 0; }
+
+/* Cup outer */
+.cup-outer { position: relative; }
+
+/* Rim */
+.cup-rim {
+  width: 150px; height: 0;
+  border-top: 6px solid #607d8b;
+  border-left: 6px solid #607d8b;
+  border-right: 6px solid #607d8b;
+  border-radius: 6px 6px 0 0;
+}
+
+/* Body — height set dynamically by JS */
+.cup-body {
+  width: 150px;
+  border: 6px solid #607d8b;
+  border-top: none;
+  border-radius: 0 0 20px 20px;
+  overflow: hidden;
+  background: rgba(255,255,255,0.25);
+  position: relative;
+}
+
+/* Water */
+.water-fill {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  background: linear-gradient(to top, #1565c0 0%, #1e88e5 65%, #42a5f5 100%);
+  transition: height 40ms linear;
+  z-index: 1;
+}
+.water-fill::after {
+  content: '';
+  position: absolute;
+  top: -3px; left: 0; right: 0; height: 6px;
+  background: rgba(255,255,255,0.35);
+  border-radius: 50% 50% 0 0 / 6px 6px 0 0;
+  animation: ripple 1.4s ease-in-out infinite;
+}
+@keyframes ripple {
+  0%,100% { transform: scaleX(0.93); opacity: 0.4; }
+  50%      { transform: scaleX(1);    opacity: 0.8; }
+}
+
+/* Inner measurement lines (injected by JS) */
+.inner-line { position: absolute; left:0; right:0; height:1px; background:rgba(90,90,90,0.20); z-index:2; pointer-events:none; }
+.inner-line.major { height:2px; background:rgba(60,60,60,0.38); }
+
+/* Guide marker (level 1) */
+.guide-marker {
+  position: absolute;
+  left: -4px; right: -4px; height: 4px;
+  background: #ff5722; border-radius: 2px;
+  z-index: 3; display: none; pointer-events: none;
+}
+.guide-label {
+  position: absolute; left: 4px; top: -22px;
+  background: #ff5722; color: white;
+  font-size: 13px; font-weight: bold;
+  padding: 3px 8px; border-radius: 8px;
+  white-space: nowrap;
+}
+
+/* Handle */
+.cup-handle {
+  position: absolute;
+  right: -30px; top: 46px;
+  width: 30px; height: 72px;
+  border: 6px solid #607d8b;
+  border-left: none;
+  border-radius: 0 24px 24px 0;
+}
+
+/* Overflow indicator */
+.overflow-wave {
+  display: none;
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 6px;
+  background: #64b5f6; z-index: 5;
+  animation: blink 0.45s ease-in-out infinite alternate;
+}
+@keyframes blink { from { opacity: 0.6; } to { opacity: 1; } }
+
+/* ---- Buttons ---- */
+.buttons { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 340px; }
+
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 16px 20px;
+  border: none; border-radius: 16px;
+  font-size: 20px; font-weight: bold; font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 5px 0 rgba(0,0,0,0.2);
+  transition: transform 0.08s, box-shadow 0.08s;
+  -webkit-touch-callout: none;
+  white-space: nowrap;
+}
+.btn:active, .btn.pressing {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 rgba(0,0,0,0.2);
+}
+.btn-pour  { background: #29b6f6; color: white; }
+.btn-pour.pressing { background: #0277bd; }
+.btn-reset { background: #ff7043; color: white; }
+.btn-check { background: #66bb6a; color: white; }
+
+/* やりなおす + たしかめる side by side */
+.btn-row { display: flex; gap: 10px; }
+.btn-row .btn { flex: 1; font-size: 18px; padding: 15px 8px; }
+
+/* ---- Feedback overlay ---- */
+.overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.55);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 200; opacity: 0; pointer-events: none;
+  transition: opacity 0.25s;
+}
+.overlay.active { opacity: 1; pointer-events: all; }
+
+.feedback-card {
+  background: white; border-radius: 28px;
+  padding: 32px 40px; text-align: center;
+  max-width: 340px; width: 90%;
+  transform: scale(0.75);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.overlay.active .feedback-card { transform: scale(1); }
+
+.fb-emoji  { font-size: 68px; line-height: 1; margin-bottom: 10px; }
+.fb-title  { font-size: 34px; font-weight: bold; margin-bottom: 8px; }
+.fb-detail { font-size: 19px; color: #555; line-height: 1.7; margin-bottom: 24px; white-space: pre-line; }
+
+.btn-next {
+  background: #3949ab; color: white; border: none;
+  border-radius: 14px; padding: 14px 32px;
+  font-size: 21px; font-weight: bold; font-family: inherit;
+  cursor: pointer; box-shadow: 0 4px 0 #283593;
+}
+.btn-next:active { transform: translateY(3px); box-shadow: 0 1px 0 #283593; }
+
+/* ---- Confetti ---- */
+.confetti-wrap { position: fixed; inset: 0; pointer-events: none; z-index: 300; overflow: hidden; }
+.cp {
+  position: absolute; width: 10px; height: 10px;
+  animation: cfFall linear forwards;
+}
+@keyframes cfFall {
+  0%   { top: -20px; opacity: 1; transform: rotate(0deg) translateX(0); }
+  100% { top: 110vh;  opacity: 0.2; transform: rotate(720deg) translateX(var(--dx)); }
+}
+</style>
+</head>
+<body>
+
+<h1>💧 ミリリットル べんきょうアプリ</h1>
+
+<div class="level-selector">
+  <button class="level-btn active" onclick="setLevel(1)">レベル１</button>
+  <button class="level-btn"        onclick="setLevel(2)">レベル２</button>
+  <button class="level-btn"        onclick="setLevel(3)">レベル３</button>
+</div>
+
+<div class="instruction-box">
+  <div class="instruction-text" id="instrText"></div>
+  <button class="speak-btn" onclick="speak()" aria-label="よみあげ">🔊</button>
+</div>
+
+<!-- level 1 のみ表示 -->
+<div class="ml-counter" id="mlCounter">0 ml</div>
+
+<div class="cup-area">
+  <div class="scale-wrap" id="scaleWrap"></div>
+
+  <div class="cup-outer">
+    <div class="cup-rim"></div>
+    <div class="cup-body" id="cupBody">
+      <div class="water-fill" id="waterFill" style="height:0"></div>
+      <div class="guide-marker" id="guideMarker">
+        <span class="guide-label" id="guideLabel"></span>
+      </div>
+      <div class="overflow-wave" id="overflowWave"></div>
+    </div>
+    <div class="cup-handle"></div>
+  </div>
+</div>
+
+<div class="buttons">
+  <button class="btn btn-pour" id="pourBtn"
+    onmousedown="startPour(event)" onmouseup="stopPour()" onmouseleave="stopPour()"
+    ontouchstart="startPour(event)" ontouchend="stopPour()" ontouchcancel="stopPour()">
+    💧 みずをそそぐ
+  </button>
+  <div class="btn-row">
+    <button class="btn btn-reset" onclick="resetCup()">🔄 やりなおす</button>
+    <button class="btn btn-check" onclick="checkAnswer()">✓ たしかめる</button>
+  </div>
+</div>
+
+<!-- Feedback overlay -->
+<div class="overlay" id="overlay">
+  <div class="feedback-card">
+    <div class="fb-emoji"  id="fbEmoji"></div>
+    <div class="fb-title"  id="fbTitle"></div>
+    <div class="fb-detail" id="fbDetail"></div>
+    <button class="btn-next" onclick="nextQ()">つぎへ ▶</button>
+  </div>
+</div>
+
+<div class="confetti-wrap" id="cfWrap"></div>
+
+<script>
+// ──────────────────────────────────────────────
+//  CONFIG
+// ──────────────────────────────────────────────
+const BORDER_B = 6; // px bottom border of cup-body
+
+const LEVELS = {
+  // レベル1: 50ml刻みの切りのいい数字、ガイドマーカーあり、ml数値表示あり
+  1: {
+    max: 200, cupH: 280,
+    targets: [50, 100, 150, 200],
+    step: 20, rate: 35,
+    guide: true, showMl: true,
+    p: 2, ok: 5,
+  },
+  // レベル2: 5ml精度（…5で終わる値）、ml数値表示なし
+  2: {
+    max: 250, cupH: 340,
+    targets: [115, 125, 135, 145, 155, 165, 175, 185, 195, 205, 215, 225, 235, 245],
+    step: 10, rate: 20,
+    guide: false, showMl: false,
+    p: 2, ok: 6,
+  },
+  // レベル3: 2ml精度（偶数・10の倍数でない値）、ml数値表示なし
+  3: {
+    max: 300, cupH: 380,
+    targets: [132, 144, 152, 164, 172, 184, 242, 252, 254, 264, 272, 284],
+    step: 10, rate: 12,
+    guide: false, showMl: false,
+    p: 3, ok: 8,
+  },
+};
+
+const FB = {
+  perfect:  { e:'🎉', t:'パーフェクト！',   color:'#f9a825', confetti:true,
+    d:(t,c)=>`ちょうど${Math.round(c)}ml！\n${t}mlにぴったりだ！` },
+  ok:       { e:'⭐', t:'ごうかく！',        color:'#43a047', confetti:false,
+    d:(t,c)=>`${Math.round(c)}mlだね。\n${t}mlにちかいよ！` },
+  toomuch:  { e:'💦', t:'おおすぎた！',      color:'#1e88e5', confetti:false,
+    d:(t,c)=>`${Math.round(c)}mlで、\n${t}mlより${Math.round(c-t)}ml多いよ。` },
+  toolittle:{ e:'😅', t:'もうすこし！',      color:'#fb8c00', confetti:false,
+    d:(t,c)=>`${Math.round(c)}mlで、\n${t}mlまであと${Math.round(t-c)}mlたりないよ。` },
+  overflow: { e:'🌊', t:'あふれちゃった！',  color:'#039be5', confetti:false,
+    d:(t  )=>`${t}mlを入れたかったのに\nあふれちゃったね。\nやりなおしてみよう！` },
+};
+
+// ──────────────────────────────────────────────
+//  STATE
+// ──────────────────────────────────────────────
+let lvl=1, cur=0, target=0, pouring=false, overflow=false;
+let CUP_H=280; // updated each level change
+let lastT=null, rafId=null, audioCtx=null;
+
+// ──────────────────────────────────────────────
+//  INIT / LEVEL
+// ──────────────────────────────────────────────
+function init(){ setLevel(1); }
+
+function setLevel(n){
+  lvl = n;
+  CUP_H = LEVELS[n].cupH;
+  document.querySelectorAll('.level-btn').forEach((b,i)=>b.classList.toggle('active',i+1===n));
+  buildMarkings();
+  newQ();
+}
+
+function buildMarkings(){
+  const L = LEVELS[lvl];
+  const sw = document.getElementById('scaleWrap');
+  const cb = document.getElementById('cupBody');
+
+  // Resize cup and scale to match this level's cup height
+  cb.style.height = CUP_H + 'px';
+  sw.style.height = CUP_H + 'px';
+
+  sw.innerHTML = '';
+  cb.querySelectorAll('.inner-line').forEach(e=>e.remove());
+
+  for(let ml = L.step; ml <= L.max; ml += L.step){
+    const frac = ml / L.max;
+    // Position from bottom of cup-body outer (= BORDER_B + inner fill offset)
+    const bot = BORDER_B + frac * CUP_H;
+
+    // Level 1: label every mark; Level 2/3: label only every 50ml
+    const isLabeled = (lvl === 1) || (ml % 50 === 0);
+    const isMajor   = (lvl === 1) ? (ml % 100 === 0) : (ml % 50 === 0);
+
+    // Scale item (outside cup, left side)
+    const si = document.createElement('div');
+    if(isLabeled){
+      si.className = 'scale-item' + (isMajor ? ' major' : '');
+      si.style.bottom = (bot - 1) + 'px';
+      si.innerHTML = `<span class="scale-label">${ml}</span><div class="scale-tick"></div>`;
+    } else {
+      // Minor: small tick only, no label
+      si.className = 'scale-item minor';
+      si.style.bottom = (bot - 1) + 'px';
+      si.innerHTML = `<div class="scale-tick-m"></div>`;
+    }
+    sw.appendChild(si);
+
+    // Inner measurement line (inside cup)
+    if(frac < 1){
+      const il = document.createElement('div');
+      il.className = 'inner-line' + (isLabeled ? ' major' : '');
+      il.style.bottom = (frac * CUP_H - 1) + 'px';
+      cb.appendChild(il);
+    }
+  }
+}
+
+// ──────────────────────────────────────────────
+//  QUESTION
+// ──────────────────────────────────────────────
+function newQ(){
+  const L = LEVELS[lvl];
+  target = L.targets[Math.floor(Math.random() * L.targets.length)];
+  cur = 0; overflow = false;
+  updateInstr(); updateWater(); updateGuide();
+}
+
+function updateInstr(){
+  document.getElementById('instrText').innerHTML =
+    `<ruby>水<rt>みず</rt></ruby>を <strong>${target}ml</strong> まで<br>` +
+    `<ruby>入<rt>い</rt></ruby>れてください`;
+}
+
+function updateGuide(){
+  const L = LEVELS[lvl];
+  const m = document.getElementById('guideMarker');
+  if(L.guide){
+    const bot = BORDER_B + (target / L.max) * CUP_H;
+    m.style.display = 'block';
+    m.style.bottom  = (bot - 2) + 'px';
+    document.getElementById('guideLabel').textContent = target + 'ml';
+  } else {
+    m.style.display = 'none';
+  }
+}
+
+// ──────────────────────────────────────────────
+//  WATER
+// ──────────────────────────────────────────────
+function updateWater(){
+  const L = LEVELS[lvl];
+  const frac = Math.min(cur / L.max, 1);
+  document.getElementById('waterFill').style.height = (frac * CUP_H) + 'px';
+
+  // ml counter: level 1 のみ表示
+  const counter = document.getElementById('mlCounter');
+  if(L.showMl){
+    counter.style.display = '';
+    counter.textContent = Math.round(cur) + ' ml';
+  } else {
+    counter.style.display = 'none';
+  }
+
+  document.getElementById('overflowWave').style.display = overflow ? 'block' : 'none';
+}
+
+function startPour(e){
+  if(e) e.preventDefault();
+  if(pouring) return;
+  pouring = true; lastT = null;
+  document.getElementById('pourBtn').classList.add('pressing');
+  rafId = requestAnimationFrame(pourLoop);
+}
+
+function stopPour(){
+  pouring = false;
+  document.getElementById('pourBtn').classList.remove('pressing');
+  if(rafId){ cancelAnimationFrame(rafId); rafId = null; }
+}
+
+function pourLoop(ts){
+  if(!pouring) return;
+  if(lastT !== null){
+    const L = LEVELS[lvl];
+    const dt = (ts - lastT) / 1000;
+    if(cur < L.max){ cur = Math.min(cur + L.rate * dt, L.max); overflow = false; }
+    else { overflow = true; }
+    updateWater();
+  }
+  lastT = ts;
+  rafId = requestAnimationFrame(pourLoop);
+}
+
+function resetCup(){
+  stopPour();
+  cur = 0; overflow = false;
+  updateWater();
+  sndReset();
+}
+
+// ──────────────────────────────────────────────
+//  CHECK
+// ──────────────────────────────────────────────
+function checkAnswer(){
+  stopPour();
+  if(overflow){ showFB('overflow'); return; }
+  const L = LEVELS[lvl];
+  const d = Math.abs(cur - target);
+  const type = d <= L.p ? 'perfect' : d <= L.ok ? 'ok' : cur > target ? 'toomuch' : 'toolittle';
+  showFB(type);
+}
+
+// ──────────────────────────────────────────────
+//  FEEDBACK
+// ──────────────────────────────────────────────
+function showFB(type){
+  const f = FB[type];
+  const detail = type === 'overflow' ? f.d(target) : f.d(target, cur);
+  document.getElementById('fbEmoji').textContent  = f.e;
+  document.getElementById('fbTitle').textContent  = f.t;
+  document.getElementById('fbTitle').style.color  = f.color;
+  document.getElementById('fbDetail').textContent = detail;
+  document.getElementById('overlay').classList.add('active');
+  if(f.confetti) spawnConfetti();
+  (type === 'perfect' || type === 'ok') ? sndOK() : sndNG();
+  speakText(f.t + '。' + detail.replace(/\n/g, '。'));
+}
+
+function nextQ(){
+  document.getElementById('overlay').classList.remove('active');
+  clearConfetti();
+  setTimeout(newQ, 300);
+}
+
+// ──────────────────────────────────────────────
+//  CONFETTI
+// ──────────────────────────────────────────────
+const COLORS = ['#f44336','#e91e63','#9c27b0','#3f51b5','#2196f3','#00bcd4','#4caf50','#ffeb3b','#ff9800'];
+
+function spawnConfetti(){
+  const wrap = document.getElementById('cfWrap');
+  for(let i = 0; i < 70; i++){
+    const el = document.createElement('div');
+    el.className = 'cp';
+    el.style.left = Math.random() * 100 + 'vw';
+    el.style.animationDelay = Math.random() * 0.9 + 's';
+    el.style.animationDuration = (1.1 + Math.random() * 0.9) + 's';
+    el.style.background = COLORS[Math.floor(Math.random() * COLORS.length)];
+    el.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+    el.style.setProperty('--dx', (Math.random() * 80 - 40) + 'px');
+    wrap.appendChild(el);
+  }
+}
+function clearConfetti(){ document.getElementById('cfWrap').innerHTML = ''; }
+
+// ──────────────────────────────────────────────
+//  SPEECH
+// ──────────────────────────────────────────────
+function speak(){
+  speakText(`みずを ${target} ミリリットルまで入れてください`);
+}
+function speakText(txt){
+  if(!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(txt);
+  u.lang = 'ja-JP'; u.rate = 0.85; u.pitch = 1.0;
+  window.speechSynthesis.speak(u);
+}
+
+// ──────────────────────────────────────────────
+//  SOUNDS (Web Audio API)
+// ──────────────────────────────────────────────
+function getAC(){
+  if(!audioCtx) try{ audioCtx = new(window.AudioContext || window.webkitAudioContext)(); }catch(e){}
+  return audioCtx;
+}
+function tone(freq, start, dur, vol=0.22){
+  const ac = getAC(); if(!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.connect(g); g.connect(ac.destination);
+  o.type = 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, start);
+  g.gain.linearRampToValueAtTime(vol, start + 0.04);
+  g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+  o.start(start); o.stop(start + dur);
+}
+function sndOK(){
+  const ac = getAC(); if(!ac) return;
+  const t = ac.currentTime;
+  [523, 659, 784, 1046].forEach((f,i) => tone(f, t + i * 0.12, 0.45));
+}
+function sndNG(){
+  const ac = getAC(); if(!ac) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.connect(g); g.connect(ac.destination);
+  o.type = 'sine';
+  o.frequency.setValueAtTime(420, t);
+  o.frequency.linearRampToValueAtTime(260, t + 0.28);
+  g.gain.setValueAtTime(0.2, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+  o.start(t); o.stop(t + 0.32);
+}
+function sndReset(){
+  const ac = getAC(); if(!ac) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.connect(g); g.connect(ac.destination);
+  o.type = 'sine';
+  o.frequency.setValueAtTime(600, t);
+  o.frequency.exponentialRampToValueAtTime(200, t + 0.15);
+  g.gain.setValueAtTime(0.15, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  o.start(t); o.stop(t + 0.18);
+}
+
+// ──────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
